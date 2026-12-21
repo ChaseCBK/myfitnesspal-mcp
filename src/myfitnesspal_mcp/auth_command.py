@@ -1,3 +1,4 @@
+import shutil
 import sys
 
 from . import auth, config, mfp_client, paste, refresh, session_persistence
@@ -99,6 +100,11 @@ def run_auth_flow(clipboard: bool = False) -> int:
 
 
 def connect(cookies: dict[str, str]) -> int:
+    return connect_with_profile(cookies)[0]
+
+
+def connect_with_profile(cookies: dict[str, str]) -> tuple[int, bool]:
+    """Returns (exit code, whether seeding the auto-refresh profile failed)."""
     print("Validating with MyFitnessPal...")
     try:
         client = _validate(cookies)
@@ -109,7 +115,7 @@ def connect(cookies: dict[str, str]) -> int:
             "or run from a residential IP.",
             file=sys.stderr,
         )
-        return 1
+        return 1, False
 
     auth.save_cookies(cookies, username=client.effective_username)
     # Validating signed in again, which supersedes the cookies given.
@@ -125,6 +131,9 @@ def connect(cookies: dict[str, str]) -> int:
             refresh.seed_profile(client.saved_cookies)
             print(f"Auto-refresh ready (profile at {refresh.profile_dir()}).")
         except Exception as exc:
+            # A half-written profile would make profile_seeded() report a
+            # refresh path that can't work.
+            shutil.rmtree(refresh.profile_dir(), ignore_errors=True)
             print(
                 f"Could not seed the auto-refresh browser profile: {exc}",
                 file=sys.stderr,
@@ -132,9 +141,10 @@ def connect(cookies: dict[str, str]) -> int:
             print(
                 "The server still works; sessions just need a manual re-auth when they expire."
             )
+            return 0, True
     else:
         print(
             "Optional: install with the [autorefresh] extra and run auth again to "
             "enable automatic session refresh via a headless browser."
         )
-    return 0
+    return 0, False

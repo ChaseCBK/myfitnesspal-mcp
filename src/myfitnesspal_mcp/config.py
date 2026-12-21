@@ -50,3 +50,20 @@ def sync_days() -> int:
         raise ValueError(
             f"MFP_SYNC_DAYS must be a whole number of days, got {value!r}"
         ) from None
+
+
+def header_token() -> str | None:
+    return os.environ.get("MCP_HEADER_TOKEN") or None
+
+
+def allowed_hosts() -> list[str]:
+    value = os.environ.get("MFP_ALLOWED_HOSTS", "")
+    return [host.strip() for host in value.split(",") if host.strip()]
+
+
+def seed_cookie_env() -> str | None:
+    return os.environ.get("MFP_SEED_COOKIE") or None
+
+
+def seed_marker_path() -> Path:
+    return data_dir() / "seeded-cookie.sha256"
