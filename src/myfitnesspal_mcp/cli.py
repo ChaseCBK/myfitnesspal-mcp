@@ -2,6 +2,8 @@ import argparse
 import logging
 import sys
 
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -40,6 +42,25 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def serve_http(host: str, port: int) -> None:
+    import uvicorn
+
+    from . import config, http_app, seed
+    from .server import mcp
+
+    token = config.header_token()
+    if host not in LOOPBACK_HOSTS and not token:
+        raise SystemExit(
+            f"Refusing to serve on {host} without MCP_HEADER_TOKEN; "
+            "set it or bind 127.0.0.1."
+        )
+    seed.seed_from_env()
+    app = http_app.build_http_app(
+        mcp, host=host, token=token, allowed_hosts=config.allowed_hosts()
+    )
+    uvicorn.run(app, host=host, port=port, log_level="warning")
+
+
 def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
@@ -58,12 +79,13 @@ def main() -> None:
             raise SystemExit(run_check())
         raise SystemExit(run_auth_flow(clipboard=args.clipboard))
 
+    if args.http:
+        serve_http(args.host, args.port)
+        return
+
     from .server import mcp
 
-    if args.http:
-        mcp.run(transport="streamable-http", host=args.host, port=args.port)
-    else:
-        mcp.run()
+    mcp.run()
 
 
 if __name__ == "__main__":
