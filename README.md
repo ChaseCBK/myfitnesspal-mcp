@@ -272,11 +272,10 @@ from the browser and update `MFP_SEED_COOKIE`. Fly restarts the machine and
 the server seeds the new value. An unchanged value is never re-seeded, so
 restarts don't overwrite a session MyFitnessPal has since renewed.
 
-**Deploy** from a checkout:
-
-```bash
-flyctl deploy --remote-only
-```
+**Deploy:** every push to `main` deploys through `.github/workflows/fly-deploy.yml`,
+which needs a Fly deploy token in the repository secret `FLY_API_TOKEN`. On
+the first deploy Fly creates the `mfp_data` volume from `fly.toml`. To deploy
+by hand from a checkout instead, run `flyctl deploy --remote-only`.
 
 MyFitnessPal sits behind Cloudflare, which can treat a datacenter address
 more strictly than a home connection. If calls fail with 403s, try
