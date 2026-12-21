@@ -5,7 +5,9 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml README.md NOTICE LICENSE ./
 COPY src ./src
-RUN uv pip install --system --no-cache '.[autorefresh]' \
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && uv pip install --system --no-cache '.[autorefresh]' \
     && playwright install --with-deps chromium
 
 ENV MFP_MCP_DATA_DIR=/data \
