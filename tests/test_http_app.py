@@ -126,19 +126,58 @@ class FakeServer:
         return inner_app
 
 
-def test_build_http_app_sets_allowed_hosts():
+FLY_HOST = "myfitnesspal-mcp.fly.dev"
+AUTH = ("Authorization", f"Bearer {TOKEN}")
+
+
+def host_guarded():
+    return http_app.BearerTokenGuard(inner_app, TOKEN, allowed_hosts=[FLY_HOST])
+
+
+def test_guard_rejects_unlisted_host():
+    status, _, body = call(
+        host_guarded(), "POST", "/mcp", [AUTH, ("Host", "evil.example")]
+    )
+    assert status == 421
+    assert body != b"inner"
+
+
+def test_guard_accepts_listed_host_with_any_origin():
+    headers = [
+        AUTH,
+        ("Host", "MyFitnessPal-MCP.fly.dev"),
+        ("Origin", "https://claude.com"),
+    ]
+    status, _, body = call(host_guarded(), "POST", "/mcp", headers)
+    assert status == 200
+    assert body == b"inner"
+
+
+def test_healthz_open_for_any_host():
+    status, _, body = call(host_guarded(), "GET", "/healthz", [("Host", "10.0.0.7")])
+    assert status == 200
+    assert body == b"ok"
+
+
+def test_build_http_app_checks_hosts_in_the_guard_not_the_sdk():
+    server = FakeServer()
+    app = http_app.build_http_app(
+        server, host="0.0.0.0", token=TOKEN, allowed_hosts=[FLY_HOST]
+    )
+    assert server.kwargs["host"] == "0.0.0.0"
+    assert server.kwargs["transport_security"].enable_dns_rebinding_protection is False
+    status, _, _ = call(app, "POST", "/mcp", [AUTH, ("Host", "evil.example")])
+    assert status == 421
+
+
+def test_build_http_app_without_token_keeps_sdk_host_check():
     server = FakeServer()
     http_app.build_http_app(
-        server,
-        host="0.0.0.0",
-        token=TOKEN,
-        allowed_hosts=["myfitnesspal-mcp.fly.dev"],
+        server, host="127.0.0.1", token=None, allowed_hosts=["localhost:8484"]
     )
     security = server.kwargs["transport_security"]
-    assert server.kwargs["host"] == "0.0.0.0"
     assert security.enable_dns_rebinding_protection
-    assert security.allowed_hosts == ["myfitnesspal-mcp.fly.dev"]
-    assert security.validate_origin is False
+    assert security.allowed_hosts == ["localhost:8484"]
 
 
 def test_build_http_app_without_allowed_hosts_uses_sdk_default():

@@ -20,9 +20,10 @@ class BearerTokenGuard:
     challenge to a client probing /.well-known, and send it down a sign-in
     flow this server doesn't offer."""
 
-    def __init__(self, app, token: str):
+    def __init__(self, app, token: str, allowed_hosts: list[str] = ()):
         self.app = app
         self.expected = f"Bearer {token}".encode()
+        self.allowed_hosts = {host.lower().encode() for host in allowed_hosts}
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
@@ -39,6 +40,14 @@ class BearerTokenGuard:
                 [(b"content-type", b"application/json")],
             )
             return
+        if self.allowed_hosts and not self._host_allowed(scope):
+            await _respond(
+                send,
+                421,
+                json.dumps({"error": "invalid host"}).encode(),
+                [(b"content-type", b"application/json")],
+            )
+            return
         if not self._authorized(scope):
             await _respond(
                 send,
@@ -52,6 +61,9 @@ class BearerTokenGuard:
             return
         await self.app(scope, receive, send)
 
+    def _host_allowed(self, scope) -> bool:
+        return dict(scope["headers"]).get(b"host", b"").lower() in self.allowed_hosts
+
     def _authorized(self, scope) -> bool:
         supplied = dict(scope["headers"]).get(b"authorization", b"")
         return hmac.compare_digest(supplied, self.expected)
@@ -60,17 +72,19 @@ class BearerTokenGuard:
 def build_http_app(
     server, *, host: str, token: str | None, allowed_hosts: list[str]
 ) -> Any:
+    if token:
+        # The guard checks Host itself because mcp 2.3 (what Python 3.10
+        # resolves) can't switch off the SDK's Origin check, which would
+        # refuse any Claude surface sending an Origin we didn't list. The
+        # bearer token is what stops browser-driven requests.
+        security = None
+        if allowed_hosts:
+            security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
+        app = server.streamable_http_app(host=host, transport_security=security)
+        return BearerTokenGuard(app, token, allowed_hosts=allowed_hosts)
     security = None
     if allowed_hosts:
-        # The bearer token already stops browser-driven requests, so an
-        # Origin allowlist could only lock out a Claude surface whose Origin
-        # we didn't guess.
         security = TransportSecuritySettings(
-            enable_dns_rebinding_protection=True,
-            allowed_hosts=allowed_hosts,
-            validate_origin=False,
+            enable_dns_rebinding_protection=True, allowed_hosts=allowed_hosts
         )
-    app = server.streamable_http_app(host=host, transport_security=security)
-    if token:
-        return BearerTokenGuard(app, token)
-    return app
+    return server.streamable_http_app(host=host, transport_security=security)
