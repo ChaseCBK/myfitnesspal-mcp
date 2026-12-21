@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Hosted HTTP mode for running as a claude.ai custom connector.
+  `MCP_HEADER_TOKEN` makes `--http` require `Authorization: Bearer <token>`
+  on every request except `GET /healthz`. `MFP_ALLOWED_HOSTS` lists the Host
+  headers to accept. `MFP_SEED_COOKIE` seeds the saved session once per
+  distinct value, so restarts keep the session MyFitnessPal has rotated
+  since. `--http` on a non-loopback host now refuses to start without
+  `MCP_HEADER_TOKEN`. A `Dockerfile` and `fly.toml` deploy it to Fly.io.
+
 - `fitness_log_food` and `fitness_modify_food` take an optional `amount`
   such as `"150 g"`, converted to servings using the chosen serving, so 150 g
   of a "100 g" serving logs quantity 1.5 instead of 150. It works with

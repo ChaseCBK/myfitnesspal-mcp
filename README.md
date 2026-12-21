@@ -249,6 +249,39 @@ never expose it to the internet.** Bind to localhost and front it with
 something that authenticates for you: a VPN/tailnet (e.g. `tailscale serve`),
 an authenticating reverse proxy, or an OAuth-aware MCP gateway.
 
+## Hosting on Fly.io (this fork)
+
+This fork runs as a custom connector in Claude on the web, desktop and phone.
+It is deployed to Fly.io as `myfitnesspal-mcp`, with a 1 GB volume at `/data`
+that holds the saved session, browser profile and diary cache.
+
+**Secrets** (Fly dashboard → the app → Secrets, or `flyctl secrets set`):
+
+| Secret | Purpose |
+| --- | --- |
+| `MCP_HEADER_TOKEN` | The token Claude must send. Without it the server refuses to start on a public address. |
+| `MFP_SEED_COOKIE` | Your `__Secure-next-auth.session-token` value. Read once at startup and saved to the volume; after that the server keeps the session renewed. |
+
+**Add the connector** in Claude (Settings → Connectors → Add custom connector):
+
+- URL: `https://myfitnesspal-mcp.fly.dev/mcp`
+- Request header: `Authorization` = `Bearer <MCP_HEADER_TOKEN>`
+
+**When the session lapses** (tools report an auth error), copy a fresh cookie
+from the browser and update `MFP_SEED_COOKIE`. Fly restarts the machine and
+the server seeds the new value. An unchanged value is never re-seeded, so
+restarts don't overwrite a session MyFitnessPal has since renewed.
+
+**Deploy** from a checkout:
+
+```bash
+flyctl deploy --remote-only
+```
+
+MyFitnessPal sits behind Cloudflare, which can treat a datacenter address
+more strictly than a home connection. If calls fail with 403s, try
+`flyctl secrets set MFP_IMPERSONATE=chrome124`.
+
 ## Configuration
 
 | Variable | Purpose | Default |
@@ -258,6 +291,9 @@ an authenticating reverse proxy, or an OAuth-aware MCP gateway.
 | `MFP_IMPERSONATE` | curl_cffi browser fingerprint (try `chrome124` on 403s) | `chrome` |
 | `MFP_SYNC_DAYS` | Gap-fill lookback window in days | `30` |
 | `MFP_MCP_DATA_DIR` | Where the SQLite cache + browser profile live | platform data dir |
+| `MCP_HEADER_TOKEN` | Require `Authorization: Bearer <token>` in `--http` mode | – |
+| `MFP_ALLOWED_HOSTS` | Comma-separated Host headers `--http` accepts | SDK default |
+| `MFP_SEED_COOKIE` | Seed the saved session once per distinct value | – |
 
 ## Troubleshooting
 
