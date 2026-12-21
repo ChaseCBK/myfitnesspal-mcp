@@ -54,7 +54,15 @@ def serve_http(host: str, port: int) -> None:
             f"Refusing to serve on {host} without MCP_HEADER_TOKEN; "
             "set it or bind 127.0.0.1."
         )
-    seed.seed_from_env()
+    try:
+        seed.seed_from_env()
+    except Exception as exc:
+        # Seeding must never keep the server down; the message is dropped in
+        # case it quotes the cookie.
+        logging.getLogger(__name__).error(
+            "Seeding from MFP_SEED_COOKIE failed with %s; serving anyway",
+            type(exc).__name__,
+        )
     app = http_app.build_http_app(
         mcp, host=host, token=token, allowed_hosts=config.allowed_hosts()
     )

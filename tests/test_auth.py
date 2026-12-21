@@ -214,3 +214,39 @@ def test_clipboard_flag_needs_auth_without_check(monkeypatch):
         with pytest.raises(SystemExit) as exit_info:
             cli.main()
         assert exit_info.value.code == 2
+
+
+def test_connect_with_profile_reports_failed_profile_and_clears_it(
+    tmp_path, monkeypatch
+):
+    profile = tmp_path / "browser-profile"
+    client = SimpleNamespace(effective_username="tester", saved_cookies={"a": "1"})
+    monkeypatch.setattr(auth_command, "_validate", lambda cookies: client)
+    monkeypatch.setattr(auth.config, "cookies_path", lambda: tmp_path / "c.json")
+    monkeypatch.setattr(
+        auth_command.session_persistence, "persist_session", lambda c: None
+    )
+    monkeypatch.setattr(refresh, "available", lambda: True)
+    monkeypatch.setattr(refresh, "profile_dir", lambda: profile)
+
+    def broken_seed(cookies):
+        profile.mkdir()
+        raise RuntimeError("chromium died")
+
+    monkeypatch.setattr(refresh, "seed_profile", broken_seed)
+
+    assert auth_command.connect_with_profile({"a": "1"}) == (0, True)
+    assert not profile.exists()
+
+
+def test_connect_with_profile_ok_when_refresh_unavailable(tmp_path, monkeypatch):
+    client = SimpleNamespace(effective_username="tester", saved_cookies={"a": "1"})
+    monkeypatch.setattr(auth_command, "_validate", lambda cookies: client)
+    monkeypatch.setattr(auth.config, "cookies_path", lambda: tmp_path / "c.json")
+    monkeypatch.setattr(
+        auth_command.session_persistence, "persist_session", lambda c: None
+    )
+    monkeypatch.setattr(refresh, "available", lambda: False)
+
+    assert auth_command.connect_with_profile({"a": "1"}) == (0, False)
+    assert auth_command.connect({"a": "1"}) == 0

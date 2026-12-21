@@ -82,12 +82,26 @@ def test_rejects_missing_wrong_and_malformed(header):
     assert TOKEN.encode() not in body
 
 
-@pytest.mark.parametrize(
-    ("method", "path"), [("POST", "/healthz"), ("GET", "/"), ("POST", "/mcp/")]
-)
-def test_guards_every_other_path(method, path):
-    status, _, _ = call(guarded(), method, path)
+def test_mcp_with_trailing_slash_needs_token():
+    status, _, _ = call(guarded(), "POST", "/mcp/")
     assert status == 401
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "headers"),
+    [
+        ("POST", "/healthz", []),
+        ("GET", "/", []),
+        ("GET", "/.well-known/oauth-protected-resource", []),
+        ("GET", "/.well-known/oauth-authorization-server", []),
+        ("GET", "/", [("Authorization", f"Bearer {TOKEN}")]),
+    ],
+)
+def test_other_paths_are_not_found_without_an_auth_challenge(method, path, headers):
+    status, response_headers, body = call(guarded(), method, path, headers)
+    assert status == 404
+    assert "www-authenticate" not in response_headers
+    assert body != b"inner"
 
 
 def test_lifespan_passes_through():
@@ -124,6 +138,7 @@ def test_build_http_app_sets_allowed_hosts():
     assert server.kwargs["host"] == "0.0.0.0"
     assert security.enable_dns_rebinding_protection
     assert security.allowed_hosts == ["myfitnesspal-mcp.fly.dev"]
+    assert security.validate_origin is False
 
 
 def test_build_http_app_without_allowed_hosts_uses_sdk_default():

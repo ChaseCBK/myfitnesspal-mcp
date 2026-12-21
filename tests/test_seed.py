@@ -7,13 +7,14 @@ from myfitnesspal_mcp import auth, config, seed
 
 
 class FakeConnect:
-    def __init__(self, result=0):
+    def __init__(self, result=0, profile_failed=False):
         self.result = result
+        self.profile_failed = profile_failed
         self.calls = []
 
     def __call__(self, cookies):
         self.calls.append(cookies)
-        return self.result
+        return self.result, self.profile_failed
 
 
 @pytest.fixture(autouse=True)
@@ -77,3 +78,17 @@ def test_mfp_cookie_env_wins(monkeypatch, caplog):
         assert seed.seed_from_env(connect=connect) is False
     assert connect.calls == []
     assert "MFP_COOKIE" in caplog.text
+
+
+def test_failed_profile_seed_retries_next_boot(monkeypatch, caplog):
+    monkeypatch.setenv("MFP_SEED_COOKIE", "tok")
+    connect = FakeConnect(profile_failed=True)
+
+    with caplog.at_level(logging.WARNING):
+        assert seed.seed_from_env(connect=connect) is False
+    assert not config.seed_marker_path().exists()
+    assert "auto-refresh" in caplog.text
+    assert "tok" not in caplog.text
+
+    seed.seed_from_env(connect=connect)
+    assert len(connect.calls) == 2

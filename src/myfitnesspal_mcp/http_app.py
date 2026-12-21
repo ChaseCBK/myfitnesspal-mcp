@@ -5,7 +5,7 @@ from typing import Any
 from mcp.server.transport_security import TransportSecuritySettings
 
 HEALTH_PATH = "/healthz"
-CLAUDE_ORIGIN = "https://claude.ai"
+MCP_PATH = "/mcp"
 
 
 async def _respond(send, status: int, body: bytes, headers: list) -> None:
@@ -14,9 +14,11 @@ async def _respond(send, status: int, body: bytes, headers: list) -> None:
 
 
 class BearerTokenGuard:
-    """Lets GET /healthz through for Fly's health check; every other request
-    needs Authorization: Bearer <token>, the header the claude.ai connector
-    sends."""
+    """GET /healthz is open for Fly's health check. /mcp needs
+    Authorization: Bearer <token>, the header the claude.ai connector sends.
+    Every other path is a plain 404: a 401 there would look like an OAuth
+    challenge to a client probing /.well-known, and send it down a sign-in
+    flow this server doesn't offer."""
 
     def __init__(self, app, token: str):
         self.app = app
@@ -28,6 +30,14 @@ class BearerTokenGuard:
             return
         if scope["method"] == "GET" and scope["path"] == HEALTH_PATH:
             await _respond(send, 200, b"ok", [(b"content-type", b"text/plain")])
+            return
+        if scope["path"].rstrip("/") != MCP_PATH:
+            await _respond(
+                send,
+                404,
+                json.dumps({"error": "not found"}).encode(),
+                [(b"content-type", b"application/json")],
+            )
             return
         if not self._authorized(scope):
             await _respond(
@@ -52,10 +62,13 @@ def build_http_app(
 ) -> Any:
     security = None
     if allowed_hosts:
+        # The bearer token already stops browser-driven requests, so an
+        # Origin allowlist could only lock out a Claude surface whose Origin
+        # we didn't guess.
         security = TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=allowed_hosts,
-            allowed_origins=[CLAUDE_ORIGIN],
+            validate_origin=False,
         )
     app = server.streamable_http_app(host=host, transport_security=security)
     if token:

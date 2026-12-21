@@ -48,3 +48,15 @@ def test_public_bind_with_token_serves_guarded(served, monkeypatch):
     app, kwargs = served["uvicorn"][0]
     assert isinstance(app, http_app.BearerTokenGuard)
     assert kwargs["host"] == "0.0.0.0"
+
+
+def test_seed_exception_still_serves(served, monkeypatch, caplog):
+    def exploding_seed():
+        raise OSError("disk full secret-ish detail")
+
+    monkeypatch.setattr(seed, "seed_from_env", exploding_seed)
+    with caplog.at_level("ERROR"):
+        cli.serve_http("127.0.0.1", 8484)
+    assert len(served["uvicorn"]) == 1
+    assert "OSError" in caplog.text
+    assert "secret-ish" not in caplog.text

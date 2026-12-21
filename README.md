@@ -268,14 +268,16 @@ that holds the saved session, browser profile and diary cache.
 - Request header: `Authorization` = `Bearer <MCP_HEADER_TOKEN>`
 
 **When the session lapses** (tools report an auth error), copy a fresh cookie
-from the browser and update `MFP_SEED_COOKIE`. Fly restarts the machine and
-the server seeds the new value. An unchanged value is never re-seeded, so
+from the browser and update `MFP_SEED_COOKIE`. Secrets changed in the Fly
+dashboard take effect on the next deploy, so then run the deploy workflow
+(GitHub → Actions → Fly Deploy → Run workflow). `flyctl secrets set` restarts
+the machine by itself. On start, the server seeds the new value. An unchanged value is never re-seeded, so
 restarts don't overwrite a session MyFitnessPal has since renewed.
 
 **Deploy:** every push to `main` deploys through `.github/workflows/fly-deploy.yml`,
 which needs a Fly deploy token in the repository secret `FLY_API_TOKEN`. On
 the first deploy Fly creates the `mfp_data` volume from `fly.toml`. To deploy
-by hand from a checkout instead, run `flyctl deploy --remote-only`.
+by hand from a checkout instead, run `flyctl deploy --remote-only --ha=false`.
 
 MyFitnessPal sits behind Cloudflare, which can treat a datacenter address
 more strictly than a home connection. If calls fail with 403s, try
